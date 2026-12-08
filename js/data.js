@@ -1,5 +1,5 @@
 // 数値はここにまとめる。公開のたびに VERSION と sw.js の VER を上げる
-export const VERSION = '1.0.0';
+export const VERSION = '1.0.1';
 export const PLAYERS = 24, TILE = 40, GRID = 80, SIZE = TILE * GRID, FALL = 2.6;
 
 // rng=攻撃が届く距離  cd=攻撃の間隔  acd=能力の待ち時間（秒）
