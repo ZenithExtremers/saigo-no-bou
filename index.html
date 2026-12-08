@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>最後の棒</title>
+<meta name="description" content="棒人間の能力者24人が島に降り立ち、最後の1人になるまで戦う一人用バトルロイヤル。">
+<meta name="theme-color" content="#1d3557">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="最後の棒">
+<meta property="og:title" content="最後の棒">
+<meta property="og:image" content="https://zenithextremers.github.io/saigo-no-bou/icons/icon-512.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="cv"></canvas>
+  <div id="hud" hidden>
+    <div id="top"><button id="pause" aria-label="一時停止"><i></i></button><div id="cnt"></div><div id="feed"></div></div>
+    <div id="mapb"><canvas id="mini"></canvas><div id="zt"></div></div>
+    <div id="big" role="status"></div>
+    <div id="me"><div id="orb"></div><div id="hp"><i></i><span></span></div></div>
+    <div id="help">左側をなぞって移動<br>右のボタンで攻撃と能力</div>
+    <div id="stick" hidden><i></i></div>
+    <button id="atk" class="ab" data-b="atk" aria-label="攻撃"><canvas></canvas></button>
+    <button id="abi" class="ab" data-b="abi" aria-label="能力"><canvas></canvas><em></em></button>
+    <button id="sp" class="ab" data-b="sp" aria-label="特殊技"><canvas></canvas><em>なし</em></button>
+    <div id="spec" hidden></div>
+    <div id="menu" class="card" hidden></div>
+  </div>
+  <main id="ui"></main>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+// 自動プレイで試合の長さや強さを見る: node tools/bench.mjs [試合数] [難しさ0-2]
+import { Sim } from '../js/sim.js'; import { CHARS } from '../js/data.js';
+const n = +process.argv[2] || 12, diff = +(process.argv[3] ?? 1); const win = {}, kc = {}; let T = 0, ms = 0, clips = {}, al = [0, 0, 0, 0], steps = 0, out = 0, kos = 0;
+for (let s = 0; s < n; s++) { const a = performance.now(), m = new Sim({ seed: 1000 + s * 77, diff, char: s % 6, ai: true }); while (m.overT < 2.5 && m.t < 420) { m.step(); steps++; for (const e of m.ev) if (e.k === 'ko') { kos++; if (e.src < 0) out++; } m.ev.length = 0; [60, 120, 180, 240].forEach((q, i) => { if (Math.abs(m.t - q) < .008) al[i] += m.alive; }); } ms += performance.now() - a; T += m.t; if (!m.over) { console.log('終わらない', s); continue; } win[m.win.C.id] = (win[m.win.C.id] || 0) + 1; for (const f of m.fs) kc[f.C.id] = (kc[f.C.id] || 0) + f.kills; for (const c of m.clips) clips[c.type] = (clips[c.type] || 0) + 1; }
+console.log('平均', (T / n).toFixed(0), '秒  1コマ', (ms / steps).toFixed(3), 'ms  残り人数(1/2/3/4分)', al.map(x => (x / n).toFixed(1)).join('/'), ' 安全地帯だけの脱落', (out / kos * 100).toFixed(0) + '%'); console.log('勝ち', win, '撃破', kc, '名場面', clips);
