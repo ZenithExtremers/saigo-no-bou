@@ -1,8 +1,8 @@
 // 島を自動で作る。地面 g と、壊せる物 w（種類）・hp・brk（壊れた時刻）を持つ
-import { GRID as N, TILE as T, SIZE, ITEMS, K } from './data.js';
-export const G = { DEEP: 0, WATER: 1, SAND: 2, GRASS: 3, BUSH: 4, BRIDGE: 5, FLOOR: 6, PAVE: 7 };
-export const W = { NONE: 0, WOOD: 1, METAL: 2, STONE: 3, TREE: 4, BOX: 5 };
-const WHP = [0, 55, 110, 90, 45, 35];
+import { GRID as N, TILE as T, SIZE, ITEMS, K, DRUMS, PADS } from './data.js';
+export const G = { DEEP: 0, WATER: 1, SAND: 2, GRASS: 3, BUSH: 4, BRIDGE: 5, FLOOR: 6, PAVE: 7, PAD: 8 };
+export const W = { NONE: 0, WOOD: 1, METAL: 2, STONE: 3, TREE: 4, BOX: 5, DRUM: 6 };
+const WHP = [0, 55, 110, 90, 45, 35, 18];
 export function rng(seed) { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 export function makeIsland(seed) {
@@ -51,6 +51,10 @@ export function makeIsland(seed) {
     inside(x, y, a, b, ri(2, 4), false); spots.push({ x: (x + a / 2) * T, y: (y + b / 2) * T });
   }
   for (let k = 0; k < 900 * K * K; k++) { const x = ri(3, N - 4), y = ri(3, N - 4), i = at(x, y); if (![G.GRASS, G.BUSH].includes(g[i]) || w[i]) continue; if (used.some(u => x >= u.x - 1 && x <= u.x + u.w && y >= u.y - 1 && y <= u.y + u.h)) continue; let n = 0; for (let j = -1; j < 2; j++) for (let h = -1; h < 2; h++) if (w[at(x + h, y + j)] || g[at(x + h, y + j)] === G.BRIDGE) n++; if (!n && noise(x / 6, y / 6 + 5) > .5) put(x, y, W.TREE); }
+  // ドラム缶：半分は名所や建物の近く、残りは島のあちこち
+  for (let k = 0, c = 0; k < 3000 && c < Math.round(DRUMS * K * K); k++) { let x, y; if (k % 2 && spots.length) { const p = spots[ri(0, spots.length - 1)]; x = Math.floor(p.x / T) + ri(-8, 8); y = Math.floor(p.y / T) + ri(-8, 8); } else { x = ri(4, N - 5); y = ri(4, N - 5); } if (x < 3 || y < 3 || x > N - 4 || y > N - 4) continue; const i = at(x, y); if (![G.GRASS, G.FLOOR, G.PAVE, G.SAND].includes(g[i]) || w[i]) continue; let n = 0; for (let j = -1; j < 2; j++) for (let h = -1; h < 2; h++) if (w[at(x + h, y + j)]) n++; if (n > 2) continue; put(x, y, W.DRUM); c++; }
+  // ジャンプ台：まわりが開けた草地に置く
+  for (let k = 0, c = 0; k < 3000 && c < Math.round(PADS * K * K); k++) { const x = ri(5, N - 6), y = ri(5, N - 6); let ok = true; for (let j = -2; j < 3 && ok; j++) for (let h = -2; h < 3; h++) { const v = g[at(x + h, y + j)]; if (w[at(x + h, y + j)] || v < G.SAND || v === G.PAD) { ok = false; break; } } if (!ok || g[at(x, y)] !== G.GRASS) continue; g[at(x, y)] = G.PAD; c++; }
   for (let k = 0, c = 0; k < 900 * K * K && c < 46 * K * K; k++) { const x = ri(3, N - 4), y = ri(3, N - 4), i = at(x, y); if (g[i] < G.SAND || w[i] || items.some(o => Math.hypot(o.x / T - x, o.y / T - y) < 4)) continue; drop(x, y, pick(false)); c++; }
   return { seed, g, w, w0: w.slice(), hp, brk, items, spots, bridges };
 }
