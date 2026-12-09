@@ -6,6 +6,8 @@ export const FL = { INV: 1, BUSH: 2, ICE: 4, SLOW: 8, SHIELD: 16, DECOY: 32, MOV
 export const AN = { NONE: 0, ATK: 1, ABI: 2, THROW: 3 };
 // 残り人数の目安（秒, 人）
 const PACE = [[0, 24], [50, 20], [110, 14], [170, 9], [220, 5], [255, 2.6], [285, 0]];
+
+const SIGHT = 440;  // CPUが敵に気づく距離
 const R0 = 14, DT = 1 / 60, KEEP = 24;
 
 export class Sim {
@@ -19,7 +21,7 @@ export class Sim {
       let p; if (i === 0 && drop) p = drop; else { const s = this.M.spots, b = this.R() < .55 && s.length ? s[Math.floor(this.R() * s.length)] : null, a = this.R() * 6.28, r = Math.sqrt(this.R()) * 1050; p = b ? [b.x + (this.R() - .5) * 260, b.y + (this.R() - .5) * 260] : [SIZE / 2 + Math.cos(a) * r, SIZE / 2 + Math.sin(a) * r]; }
       p = clearSpot(this.M, p[0], p[1]);
       if (i) for (let k = 0; k < 14 && this.fs.some(o => hyp(o.x - p[0], o.y - p[1]) < 210); k++) { const a = this.R() * 6.28; p = clearSpot(this.M, p[0] + Math.cos(a) * 170, p[1] + Math.sin(a) * 170); }
-      this.fs.push({ id: i, own: i, ci, C, num: cnt[ci], x: p[0], y: p[1], kx: 0, ky: 0, aim: this.R() * 6.28, hp: C.hp, mhp: C.hp, cd: 0, acd: 2, an: 0, at: 9, inv: 0, ice: 0, stun: 0, slow: 0, shield: 0, dash: null, hit: null, orb: { atk: 0, spd: 0, cdr: 0 }, sp: null, kills: 0, dead: false, place: 0, wp: 0, mv: false, hurtT: 9, seen: 9, last: -1, lastT: -99, killT: [], dealt: 0, in: { mx: 0, my: 0 },
+      this.fs.push({ id: i, own: i, ci, C, num: cnt[ci], x: p[0], y: p[1], kx: 0, ky: 0, aim: this.R() * 6.28, hp: C.hp, mhp: C.hp, cd: 0, acd: 2, acd2: 3, an: 0, at: 9, inv: 0, ice: 0, stun: 0, slow: 0, shield: 0, dash: null, hit: null, orb: { atk: 0, spd: 0, cdr: 0 }, sp: null, kills: 0, dead: false, place: 0, wp: 0, mv: false, hurtT: 9, seen: 9, last: -1, lastT: -99, killT: [], dealt: 0, in: { mx: 0, my: 0 },
         b: { next: this.R() * .5 + FALL, tgt: -1, st: 1, goal: null, path: null, pt: 0, aimE: 0, brave: .25 + this.R() * .75, rt: 0 } });
     }
     this.me = this.fs[0]; this.alive = PLAYERS;
@@ -36,7 +38,7 @@ export class Sim {
   step() {
     const dt = DT, M = this.M; this.t += dt; this.n++; const z = this.z = this.zone();
     if (this.over) this.overT += dt;
-    if (this.n % 30 === 1) this.calm = clamp((this.want2(this.t) - this.alive - (this.ai ? 0 : this.me.kills * .5)) / 2 + .8, 0, 1);  // 減りすぎていたら、CPU同士の戦いは決着がつきにくくなる（戦うのはやめない。プレイヤーの撃破は半分だけ数える）
+    if (false) this.calm = clamp((this.want2(this.t) - this.alive - (this.ai ? 0 : this.me.kills * .5)) / 2 + .8, 0, 1);  // 減りすぎていたら、CPU同士の戦いは決着がつきにくくなる（戦うのはやめない。プレイヤーの撃破は半分だけ数える）
     if (this.t > FALL) for (const f of this.fs) if (!f.dead) { if (f.id || this.ai) this.think(f, dt); this.act(f, f.in, dt); }
     for (const f of this.fs) if (!f.dead) this.move(f, dt);
     for (const d of this.decoys) { d.life -= dt; d.in.mx = Math.cos(d.a); d.in.my = Math.sin(d.a); d.aim = d.a; const x = d.x, y = d.y; this.move(d, dt); if (hyp(d.x - x, d.y - y) < .8) d.a += 1.9; if (d.life <= 0 || d.hp <= 0) { d.gone = true; this.emit('puff', d.x, d.y, { c: d.C.c }); } }
@@ -66,7 +68,7 @@ export class Sim {
   spd(f) { const g = tileAt(this.M, f.x, f.y); return f.C.spd * (1 + f.orb.spd * .07) * (g === G.WATER ? .58 : 1) * (f.slow > 0 ? .74 : 1) * (f.shield > 0 ? .85 : 1) * (f.inv > 0 ? 1.15 : 1); }
   free(x, y, r = R0) { const M = this.M; for (let j = -1; j < 2; j += 2) for (let i = -1; i < 2; i += 2) { const X = x + i * r * .85, Y = y + j * r * .85; if (wallAt(M, X, Y) || !tileAt(M, X, Y)) return false; } return true; }
   move(f, dt) {
-    for (const k of ['inv', 'ice', 'stun', 'slow', 'shield', 'cd', 'acd']) if (f[k] > 0) f[k] = Math.max(0, f[k] - dt);
+    for (const k of ['inv', 'ice', 'stun', 'slow', 'shield', 'cd', 'acd', 'acd2']) if (f[k] > 0) f[k] = Math.max(0, f[k] - dt);
     if (f.hurtT > 7 && f.hp < f.mhp && !f.life) f.hp = Math.min(f.mhp, f.hp + f.mhp * .035 * dt);  // しばらく攻撃されなければ少しずつ回復
     f.at += dt; f.hurtT += dt; f.seen += dt; f.bush = tileAt(this.M, f.x, f.y) === G.BUSH;
     if (this.t < FALL) return;
@@ -88,11 +90,12 @@ export class Sim {
   autoAim(f, r) { let b = null, bd = r; for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (d < bd && this.sees(f, o)) { bd = d; b = o; } } return b; }
   act(f, i, dt) {
     if (f.hit) { f.hit.t -= dt; if (f.hit.t <= 0) { const h = f.hit; f.hit = null; this.strike(f, h); } }
-    if (f.ice > 0 || f.stun > 0 || f.dash) { i.abi = i.sp = false; return; }
+    if (f.ice > 0 || f.stun > 0 || f.dash) { i.abi = i.ab2 = i.sp = false; return; }
     const C = f.C, me = f.id === 0 && !this.ai;
     const at = r => { if (i.aim != null) return i.aim; if (me) { const o = this.autoAim(f, r); if (o) return Math.atan2(o.y - f.y, o.x - f.x); } return f.aim; };
     if (i.aim != null) f.aim = i.aim; else if (f.mv && f.at > .3 && hyp(i.mx, i.my) > .12) f.aim = Math.atan2(i.my, i.mx);
     if (i.abi) { i.abi = false; if (f.acd <= 0) { if (i.abiA != null) f.aim = i.abiA; else f.aim = at(C.id === 'CANNON' ? 430 : 290); this.ability(f, i); return; } }
+    if (i.ab2) { i.ab2 = false; if (f.acd2 <= 0) { f.aim = i.ab2A != null ? i.ab2A : at(300); this.ability2(f, i); return; } }
     if (i.sp) { i.sp = false; if (f.sp) { if (i.spA != null) f.aim = i.spA; else f.aim = at(300); this.special(f, i); } }
     if (i.atk && f.cd <= 0) { f.aim = at(C.rng * 1.25); f.cd = C.cd; f.an = AN.ATK; f.at = 0; f.sw = !f.sw; f.seen = 0; f.hit = { t: C.kind === 'melee' ? (C.id === 'TITAN' ? .17 : .07) : .05, a: f.aim, x2: f.inv > 0 }; f.inv = 0; this.emit('swing', f.x, f.y, { c: f.ci, a: f.aim, id: f.id, s: f.sw ? 1 : -1 }); }
   }
@@ -122,27 +125,39 @@ export class Sim {
     else if (C.id === 'FROST') { this.emit('nova', f.x, f.y, { r: 135 }); for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (d < 140 && !blocked(this.M, f.x, f.y, o.x, o.y)) { this.hurt(o, 15 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 40 }); o.ice = 1; o.dash = null; } } }
     else if (C.id === 'VOLT') { const l = this.foes(f).filter(o => hyp(o.x - f.x, o.y - f.y) < 255 && this.sees(f, o)).sort((q, w) => hyp(q.x - f.x, q.y - f.y) - hyp(w.x - f.x, w.y - f.y)).slice(0, 3); for (const o of l) { this.emit('strike', o.x, o.y, {}); this.hurt(o, 24 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 60, big: true }); o.stun = .45; } if (!l.length) this.emit('strike', f.x + Math.cos(a) * 110, f.y + Math.sin(a) * 110, {}); }
   }
+  // 2つ目の能力
+  ability2(f, i) {
+    const C = f.C, a = f.aim, p = this.pow(f), cs = Math.cos(a), sn = Math.sin(a); f.acd2 = C.acd2 * (1 - f.orb.cdr * .13); f.an = AN.ABI; f.at = 0; f.seen = 0; f.hit = null; f.inv = 0;
+    this.emit('abi2', f.x, f.y, { c: f.ci, a, id: f.id });
+    const area = (r, d, kb, o = {}) => { for (const q of this.foes(f)) { const D = hyp(q.x - f.x, q.y - f.y); if (D < r && !blocked(this.M, f.x, f.y, q.x, q.y)) { this.hurt(q, d, f.id, { a: Math.atan2(q.y - f.y, q.x - f.x), kb, big: true }); if (o.stun) { q.stun = o.stun; q.dash = null; } } } };
+    if (C.id === 'BLADES') { area(92, 21 * p, 260); for (let k = 0; k < 8; k++) this.dig(f.x + Math.cos(k * .785) * 50, f.y + Math.sin(k * .785) * 50, 30); }
+    else if (C.id === 'CANNON') { this.ps.push({ k: 'shell', x: f.x + cs * 16, y: f.y + sn * 16, a, vx: cs * 560, vy: sn * 560, o: f.id, d: 24 * p, l: .7, t: 0, z: 22, big: 1 }); f.kx -= cs * 620; f.ky -= sn * 620; this.emit('recoil', f.x, f.y, { a }); }
+    else if (C.id === 'PHANTOM') this.ps.push({ k: 'knife', x: f.x + cs * 14, y: f.y + sn * 14, a, vx: cs * 720, vy: sn * 720, o: f.id, d: 14 * p, l: .45, t: 0, z: 26 });
+    else if (C.id === 'TITAN') { area(115, 16 * p, 260, { stun: .35 }); for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (hyp(j, k) * T < 115) this.dig(f.x + j * T, f.y + k * T, 70); }
+    else if (C.id === 'FROST') for (let k = -2; k <= 2; k++) { const b = a + k * .2; this.ps.push({ k: 'ice', x: f.x + Math.cos(b) * 16, y: f.y + Math.sin(b) * 16, a: b, vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, o: f.id, d: 9 * p, l: .5, t: 0, z: 22 }); }
+    else if (C.id === 'VOLT') f.dash = { k: 'volt', a, v: 980, t: .22, d: 17 * p, h: new Set() };
+  }
   special(f, i) {
     const k = f.sp, a = f.aim; f.sp = null; f.an = AN.THROW; f.at = 0; f.seen = 0;
     if (k === 'bomb') { const o = this.autoAim(f, 310), d = i.spA != null ? i.spR || 220 : o ? hyp(o.x - f.x, o.y - f.y) : 190; this.lob(f, 'bomb', f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, .85, { r: 112, d: 46 * this.pow(f) }); this.emit('throw', f.x, f.y, {}); }
     else if (k === 'clone') { for (let s = -1; s < 2; s += 2) { const A = a + s * .9; this.decoys.push({ ...f, id: this.nid++, own: f.id, hp: 22, mhp: 22, dead: false, orb: { ...f.orb }, in: { mx: 0, my: 0 }, dash: null, hit: null, a: A, life: 6, kx: 0, ky: 0, hpv: f.hp / f.mhp }); } this.emit('clone', f.x, f.y, { c: f.C.c }); }
     else { const z = this.z.n.r > 60 ? this.z.n : this.z; let b = null, bs = -1; for (let q = 0; q < 16; q++) { const A = this.R() * 6.28, r = Math.sqrt(this.R()) * Math.min(z.r * .8, 900), p = clearSpot(this.M, z.x + Math.cos(A) * r, z.y + Math.sin(A) * r), s = Math.min(700, ...this.foes(f).map(o => hyp(o.x - p[0], o.y - p[1]))); if (s > bs) { bs = s; b = p; } } this.emit('blink', f.x, f.y, { x2: b[0], y2: b[1], c: '#0fa3c7' }); [f.x, f.y] = b; f.b.path = null; f.b.tgt = -1; }
   }
-  dashHit(f, d) { for (const o of this.foes(f)) if (!d.h.has(o.id) && hyp(o.x - f.x, o.y - f.y) < (d.k === 'ram' ? 40 : 36)) { d.h.add(o.id); this.hurt(o, d.d, f.id, { a: d.a, kb: d.k === 'ram' ? 560 : 150, big: true }); if (d.k === 'ram') o.stun = .4; } }
+  dashHit(f, d) { for (const o of this.foes(f)) if (!d.h.has(o.id) && hyp(o.x - f.x, o.y - f.y) < (d.k === 'ram' ? 40 : 36)) { d.h.add(o.id); this.hurt(o, d.d, f.id, { a: d.a, kb: d.k === 'ram' ? 560 : 150, big: true }); if (d.k === 'ram') o.stun = .4; if (d.k === 'volt') { o.stun = .7; o.dash = null; this.emit('strike', o.x, o.y, { small: 1 }); } } }
   boom(x, y, r, d, o, k) { this.emit('boom', x, y, { r, s: k }); for (const f of this.fs.concat(this.decoys)) if (!f.dead && !f.gone && f.own !== o) { const q = hyp(f.x - x, f.y - y); if (q < r + 10) this.hurt(f, d * (q < r * .5 ? 1 : .65), o, { a: Math.atan2(f.y - y, f.x - x), kb: r * 2.6, big: r > 60 }); } const n = Math.ceil(r / T); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const X = x + i * T, Y = y + j * T; if (hyp(i, j) * T < r + 12) this.dig(X, Y, d * 2.2); } }
   proj(p, dt) {
     p.t += dt;
     if (p.T1) { const q = Math.min(1, p.t / p.T1); p.x = p.sx + (p.tx - p.sx) * q; p.y = p.sy + (p.ty - p.sy) * q; p.z = 24 * (1 - q) + Math.sin(q * Math.PI) * (p.k === 'mortar' ? 170 : 90); if (q >= 1) { p.gone = true; this.boom(p.x, p.y, p.r, p.d, p.o, p.k); } return; }
     p.x += p.vx * dt; p.y += p.vy * dt; p.l -= dt; let end = p.l <= 0, tg = null;
-    if (this.dig(p.x, p.y, p.k === 'shell' ? 0 : p.d)) end = true;
+    if (this.dig(p.x, p.y, p.k === 'shell' || p.k === 'knife' ? 0 : p.d)) end = true;
     for (const o of this.fs.concat(this.decoys)) if (!o.dead && !o.gone && o.own !== p.o && hyp(o.x - p.x, o.y - p.y) < 22) { tg = o; end = true; break; }
     if (!end) return; p.gone = true;
-    if (p.k === 'shell') this.boom(p.x, p.y, 44, p.d, p.o, 'shell'); else { this.emit('ice', p.x, p.y, {}); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 40 }); tg.slow = .9; } }
+    if (p.k === 'shell') this.boom(p.x, p.y, p.big ? 62 : 44, p.d, p.o, 'shell'); else if (p.k === 'knife') { this.emit('chip', p.x, p.y, { w: 2 }); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 30 }); tg.stun = 1.1; tg.dash = null; this.emit('pin', tg.x, tg.y, {}); } } else { this.emit('ice', p.x, p.y, {}); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 40 }); tg.slow = .9; } }
   }
   hurt(f, d, src, o = {}) {
     if (f.dead || f.gone || this.over || this.t < FALL) return;
     if (f.life) { f.hp -= d; f.hurtT = 0; this.emit('hit', f.x, f.y, { a: o.a || 0, big: 0, d: 0, id: f.id }); return; }
-    if (!o.zone) { if (f.dash && f.dash.k === 'ram') d *= .5; else if (f.shield > 0 && Math.abs(adiff((o.a || 0) + Math.PI, f.aim)) < 1.2) { d *= .3; o.kb = 0; this.emit('guard', f.x, f.y, { a: f.aim }); } if (f.id === 0 && !this.ai) d *= this.D.hit; else if (src > 0 || this.ai) d *= .8 * (1 - this.calm * .96); }
+    if (!o.zone) { if (f.dash && f.dash.k === 'ram') d *= .5; else if (f.shield > 0 && Math.abs(adiff((o.a || 0) + Math.PI, f.aim)) < 1.2) { d *= .3; o.kb = 0; this.emit('guard', f.x, f.y, { a: f.aim }); } if (f.id === 0 && !this.ai) d *= this.D.hit; }
     const s = src >= 0 ? this.fs[src] : null; d = Math.min(d, f.hp); f.hp -= d; f.hurtT = 0; f.seen = Math.min(f.seen, .5);
     if (s && !o.zone) { f.last = src; f.lastT = this.t; s.dealt += d; s.b.hitT = this.t; const a = Math.min(src, f.id), b = Math.max(src, f.id), k = a * 64 + b; let p = this.pair.get(k); if (!p || this.t - p.t1 > 4.5) this.pair.set(k, p = { t0: this.t, t1: 0, d: {} }); p.t1 = this.t; p.d[src] = (p.d[src] || 0) + d; if ((f.b.tgt < 0 || this.R() < .35) && !(src && f.b.truce > this.t) && (src || this.t - f.lastT < 9)) f.b.tgt = src; }
     if (o.kb) { f.kx += Math.cos(o.a) * o.kb; f.ky += Math.sin(o.a) * o.kb; }
@@ -168,7 +183,7 @@ export class Sim {
     // 一騎打ちは必ず残し、ほかは点の高い順に、連続撃破3本・CPUの名勝負2本まで
     for (const [k, n] of [['multi', 3], ['cpu', 2]]) { const l = this.clips.filter(q => q.type === k).sort((a, b) => b.score - a.score); if (l.length > n) { const x = l.slice(n); this.clips = this.clips.filter(q => !x.includes(q)); } } }
   frame() {
-    const e = [], add = f => { let fl = 0; if (f.inv > 0) fl |= FL.INV; if (f.bush && f.seen > .9) fl |= FL.BUSH; if (f.ice > 0) fl |= FL.ICE; if (f.slow > 0) fl |= FL.SLOW; if (f.shield > 0) fl |= FL.SHIELD; if (f.life) fl |= FL.DECOY; if (f.mv) fl |= FL.MOVE; if (f.stun > 0) fl |= FL.STUN; if (f.dash) fl |= FL.DASH; e.push({ id: f.id, own: f.own, x: f.x, y: f.y, a: f.aim, an: f.an, at: f.at, hp: f.life ? f.hpv : f.hp / f.mhp, fl, wp: f.wp, sw: f.sw ? 1 : -1, hu: f.hurtT }); };
+    const e = [], add = f => { let fl = 0; if (f.inv > 0) fl |= FL.INV; if (f.bush && f.seen > .9) fl |= FL.BUSH; if (f.ice > 0) fl |= FL.ICE; if (f.slow > 0) fl |= FL.SLOW; if (f.shield > 0) fl |= FL.SHIELD; if (f.life) fl |= FL.DECOY; if (f.mv) fl |= FL.MOVE; if (f.stun > 0) fl |= FL.STUN; if (f.dash) fl |= FL.DASH; if (f.stun > 0) fl |= FL.STUN; e.push({ id: f.id, own: f.own, x: f.x, y: f.y, a: f.aim, an: f.an, at: f.at, hp: f.life ? f.hpv : f.hp / f.mhp, fl, wp: f.wp, sw: f.sw ? 1 : -1, hu: f.hurtT }); };
     for (const f of this.fs) if (!f.dead) add(f); for (const d of this.decoys) add(d);
     return { t: this.t, e, p: this.ps.map(p => ({ k: p.k, x: p.x, y: p.y, z: p.z, a: p.a, tx: p.tx, ty: p.ty, r: p.r, q: p.T1 ? p.t / p.T1 : 0 })), alive: this.alive };
   }
@@ -191,12 +206,12 @@ export class Sim {
     if (b.next <= 0) {
       if ((f.id || this.ai) && f.hp < f.mhp * .3 && this.alive > 3 && !(b.truce > this.t) && this.R() < .25) { b.truce = this.t + 3 + this.R() * 3; b.w = null; }
       b.next = .16 + this.R() * .16 + D.react * .4; let best = null, bs = 1e9; const gang = this.alive <= D.gang + 1 ? 0 : this.fs.reduce((n, q) => n + (q.id && q !== f && !q.dead && q.b.tgt === 0 ? 1 : 0), 0);  // 同時にプレイヤーを狙う人数を制限
-      for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (f.b.truce > this.t && (o.own || d > 90)) continue; if (!o.own && f.id && b.tgt !== o.id && (gang >= D.gang || d > 110 && this.t < this.rest)) continue; if (d > 440 || !this.sees(f, o)) continue; const s = d + (o.hp / o.mhp) * 90 - (o.id === b.tgt ? 80 : 0); if (s < bs) { bs = s; best = o; } }
+      for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (f.b.truce > this.t && (o.own || d > 90)) continue; if (!o.own && f.id && b.tgt !== o.id && (gang >= D.gang || d > 110 && this.t < this.rest)) continue; if (d > SIGHT || !this.sees(f, o)) continue; const s = d + (o.hp / o.mhp) * 90 - (o.id === b.tgt ? 80 : 0); if (s < bs) { bs = s; best = o; } }
       if (best && b.tgt !== best.id) { b.rt = D.react; b.ch = this.t; } if (best && f.id && this.alive > 3 && this.t - Math.max(b.ch || 0, f.lastT, b.hitT || 0) > 4.5) { best = null; b.truce = this.t + 5; b.w = null; }  // 追いつけない相手はあきらめる
       b.tgt = best ? best.id : -1; b.aimE = (this.R() - .5) * 2 * D.err; if (this.R() < .25) b.st = -b.st;
-      b.wantAbi = this.R() < D.abi; b.stuck = hyp(f.x - (b.lx || 0), f.y - (b.ly || 0)) < 3 ? (b.stuck || 0) + 1 : 0; b.lx = f.x; b.ly = f.y;
+      b.wantAbi = this.R() < D.abi; b.want2 = this.R() < D.abi; b.stuck = hyp(f.x - (b.lx || 0), f.y - (b.ly || 0)) < 3 ? (b.stuck || 0) + 1 : 0; b.lx = f.x; b.ly = f.y;
     }
-    b.rt -= dt; i.aim = null; i.atk = false; i.abi = false; i.sp = false;
+    b.rt -= dt; i.aim = null; i.atk = false; i.abi = false; i.ab2 = false; i.sp = false;
     const tg = b.tgt < 0 ? null : b.tgt < PLAYERS ? this.fs[b.tgt] : this.decoys.find(d => d.id === b.tgt), zd = hyp(f.x - z.x, f.y - z.y), nd = hyp(f.x - z.n.x, f.y - z.n.y);
     const outside = zd > z.r - 25, late = nd > z.n.r * .9 && (z.mov ? zd > z.r - 190 : z.left < nd / 150 * 1.1 - z.n.r / 150 + 3), low = f.hp < f.mhp * .35;
     if (f.sp === 'warp' && (low && tg && b.wantAbi || outside && zd > z.r + 350)) i.sp = true;
@@ -210,6 +225,7 @@ export class Sim {
         const lead = C.kind === 'shell' || C.kind === 'ice' ? d / 470 * .7 * (1 - D.err * 2) : 0, ax = tg.x + (tg.mv ? tg.in.mx : 0) * tg.C.spd * lead, ay = tg.y + (tg.mv ? tg.in.my : 0) * tg.C.spd * lead; i.aim = Math.atan2(ay - f.y, ax - f.x) + b.aimE;
         if (d < C.rng + (ml ? 8 : -8)) i.atk = !(f.inv > 0 && d > C.rng * .8);
         if (f.acd <= 0 && b.wantAbi) { const id = C.id, ok = id === 'BLADES' ? d > 60 && d < 195 : id === 'TITAN' ? d > 60 && d < 240 : id === 'CANNON' ? d < 410 : id === 'PHANTOM' ? d > 90 && d < 270 || flee : id === 'FROST' ? d < 118 : d < 235; if (ok) { i.abi = true; i.abiA = id === 'PHANTOM' && flee ? a + Math.PI : null; b.wantAbi = false; } }
+        if (!i.abi && f.acd2 <= 0 && b.want2) { const id = C.id, ok = id === 'BLADES' ? d < 88 : id === 'CANNON' ? d < 170 : id === 'PHANTOM' ? d > 70 && d < 300 : id === 'TITAN' ? d < 112 : id === 'FROST' ? d < 240 : d > 70 && d < 220; if (ok) { i.ab2 = true; i.ab2A = null; b.want2 = false; } }
         if (f.sp && b.wantAbi) { if (f.sp === 'bomb' && d > 85 && d < 300) i.sp = true; else if (f.sp === 'clone' && f.hp < f.mhp * .65) i.sp = true; if (i.sp) b.wantAbi = false; }
       }
     } else {
