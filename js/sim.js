@@ -8,6 +8,8 @@ export const AN = { NONE: 0, ATK: 1, ABI: 2, THROW: 3 };
 const PACE = [[0, 24], [50, 20], [110, 14], [170, 9], [220, 5], [255, 2.6], [285, 0]];
 
 const SIGHT = 440;  // CPUが敵に気づく距離
+// 怯み対策：吹き飛ばしの倍率と、動けなくなった後に同じ効果を受けない時間（秒）
+const KB = .35, CC_IMMUNE = 2;
 const R0 = 14, DT = 1 / 60, KEEP = 24;
 
 export class Sim {
@@ -122,18 +124,18 @@ export class Sim {
     else if (C.id === 'TITAN') f.dash = { k: 'ram', a, v: 500, t: .5, d: 23 * p, h: new Set() };
     else if (C.id === 'PHANTOM') { let r = 0; for (let q = 20; q <= 190; q += 10) if (this.free(f.x + Math.cos(a) * q, f.y + Math.sin(a) * q)) r = q; const x = f.x, y = f.y; f.x += Math.cos(a) * r; f.y += Math.sin(a) * r; f.inv = 2.6; f.seen = 9; this.emit('blink', x, y, { x2: f.x, y2: f.y, c: C.c }); }
     else if (C.id === 'CANNON') { const o = this.autoAim(f, 440), man = i.abiA != null, d = man ? i.abiR || 260 : o ? clamp(hyp(o.x - f.x, o.y - f.y), 80, 430) : 240, cx = f.x + Math.cos(a) * d, cy = f.y + Math.sin(a) * d; for (let k = 0; k < 3; k++) { const b = this.R() * 6.28; this.lob(f, 'mortar', cx + (k ? Math.cos(b) * 62 : 0), cy + (k ? Math.sin(b) * 62 : 0), .72 + k * .2, { r: 78, d: 21 * p }); } }
-    else if (C.id === 'FROST') { this.emit('nova', f.x, f.y, { r: 135 }); for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (d < 140 && !blocked(this.M, f.x, f.y, o.x, o.y)) { this.hurt(o, 15 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 40 }); o.ice = 1; o.dash = null; } } }
-    else if (C.id === 'VOLT') { const l = this.foes(f).filter(o => hyp(o.x - f.x, o.y - f.y) < 255 && this.sees(f, o)).sort((q, w) => hyp(q.x - f.x, q.y - f.y) - hyp(w.x - f.x, w.y - f.y)).slice(0, 3); for (const o of l) { this.emit('strike', o.x, o.y, {}); this.hurt(o, 24 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 60, big: true }); o.stun = .45; } if (!l.length) this.emit('strike', f.x + Math.cos(a) * 110, f.y + Math.sin(a) * 110, {}); }
+    else if (C.id === 'FROST') { this.emit('nova', f.x, f.y, { r: 135 }); for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (d < 140 && !blocked(this.M, f.x, f.y, o.x, o.y)) { this.hurt(o, 15 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 40 }); this.cc(o, 'ice', .55); o.dash = null; } } }
+    else if (C.id === 'VOLT') { const l = this.foes(f).filter(o => hyp(o.x - f.x, o.y - f.y) < 255 && this.sees(f, o)).sort((q, w) => hyp(q.x - f.x, q.y - f.y) - hyp(w.x - f.x, w.y - f.y)).slice(0, 3); for (const o of l) { this.emit('strike', o.x, o.y, {}); this.hurt(o, 24 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 60, big: true }); this.cc(o, 'stun', .3); } if (!l.length) this.emit('strike', f.x + Math.cos(a) * 110, f.y + Math.sin(a) * 110, {}); }
   }
   // 2つ目の能力
   ability2(f, i) {
     const C = f.C, a = f.aim, p = this.pow(f), cs = Math.cos(a), sn = Math.sin(a); f.acd2 = C.acd2 * (1 - f.orb.cdr * .13); f.an = AN.ABI; f.at = 0; f.seen = 0; f.hit = null; f.inv = 0;
     this.emit('abi2', f.x, f.y, { c: f.ci, a, id: f.id });
-    const area = (r, d, kb, o = {}) => { for (const q of this.foes(f)) { const D = hyp(q.x - f.x, q.y - f.y); if (D < r && !blocked(this.M, f.x, f.y, q.x, q.y)) { this.hurt(q, d, f.id, { a: Math.atan2(q.y - f.y, q.x - f.x), kb, big: true }); if (o.stun) { q.stun = o.stun; q.dash = null; } } } };
+    const area = (r, d, kb, o = {}) => { for (const q of this.foes(f)) { const D = hyp(q.x - f.x, q.y - f.y); if (D < r && !blocked(this.M, f.x, f.y, q.x, q.y)) { this.hurt(q, d, f.id, { a: Math.atan2(q.y - f.y, q.x - f.x), kb, big: true }); if (o.stun) { this.cc(q, 'stun', o.stun); q.dash = null; } } } };
     if (C.id === 'BLADES') { area(92, 21 * p, 260); for (let k = 0; k < 8; k++) this.dig(f.x + Math.cos(k * .785) * 50, f.y + Math.sin(k * .785) * 50, 30); }
     else if (C.id === 'CANNON') { this.ps.push({ k: 'shell', x: f.x + cs * 16, y: f.y + sn * 16, a, vx: cs * 560, vy: sn * 560, o: f.id, d: 24 * p, l: .7, t: 0, z: 22, big: 1 }); f.kx -= cs * 620; f.ky -= sn * 620; this.emit('recoil', f.x, f.y, { a }); }
     else if (C.id === 'PHANTOM') this.ps.push({ k: 'knife', x: f.x + cs * 14, y: f.y + sn * 14, a, vx: cs * 720, vy: sn * 720, o: f.id, d: 14 * p, l: .45, t: 0, z: 26 });
-    else if (C.id === 'TITAN') { area(115, 16 * p, 260, { stun: .35 }); for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (hyp(j, k) * T < 115) this.dig(f.x + j * T, f.y + k * T, 70); }
+    else if (C.id === 'TITAN') { area(115, 16 * p, 260, { stun: .3 }); for (let j = -3; j <= 3; j++) for (let k = -3; k <= 3; k++) if (hyp(j, k) * T < 115) this.dig(f.x + j * T, f.y + k * T, 70); }
     else if (C.id === 'FROST') for (let k = -2; k <= 2; k++) { const b = a + k * .2; this.ps.push({ k: 'ice', x: f.x + Math.cos(b) * 16, y: f.y + Math.sin(b) * 16, a: b, vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, o: f.id, d: 9 * p, l: .5, t: 0, z: 22 }); }
     else if (C.id === 'VOLT') f.dash = { k: 'volt', a, v: 980, t: .22, d: 17 * p, h: new Set() };
   }
@@ -143,7 +145,7 @@ export class Sim {
     else if (k === 'clone') { for (let s = -1; s < 2; s += 2) { const A = a + s * .9; this.decoys.push({ ...f, id: this.nid++, own: f.id, hp: 22, mhp: 22, dead: false, orb: { ...f.orb }, in: { mx: 0, my: 0 }, dash: null, hit: null, a: A, life: 6, kx: 0, ky: 0, hpv: f.hp / f.mhp }); } this.emit('clone', f.x, f.y, { c: f.C.c }); }
     else { const z = this.z.n.r > 60 ? this.z.n : this.z; let b = null, bs = -1; for (let q = 0; q < 16; q++) { const A = this.R() * 6.28, r = Math.sqrt(this.R()) * Math.min(z.r * .8, 900 * K), p = clearSpot(this.M, z.x + Math.cos(A) * r, z.y + Math.sin(A) * r), s = Math.min(700, ...this.foes(f).map(o => hyp(o.x - p[0], o.y - p[1]))); if (s > bs) { bs = s; b = p; } } this.emit('blink', f.x, f.y, { x2: b[0], y2: b[1], c: '#0fa3c7' }); [f.x, f.y] = b; f.b.path = null; f.b.tgt = -1; }
   }
-  dashHit(f, d) { for (const o of this.foes(f)) if (!d.h.has(o.id) && hyp(o.x - f.x, o.y - f.y) < (d.k === 'ram' ? 40 : 36)) { d.h.add(o.id); this.hurt(o, d.d, f.id, { a: d.a, kb: d.k === 'ram' ? 560 : 150, big: true }); if (d.k === 'ram') o.stun = .4; if (d.k === 'volt') { o.stun = .7; o.dash = null; this.emit('strike', o.x, o.y, { small: 1 }); } } }
+  dashHit(f, d) { for (const o of this.foes(f)) if (!d.h.has(o.id) && hyp(o.x - f.x, o.y - f.y) < (d.k === 'ram' ? 40 : 36)) { d.h.add(o.id); this.hurt(o, d.d, f.id, { a: d.a, kb: d.k === 'ram' ? 560 : 150, big: true }); if (d.k === 'ram') this.cc(o, 'stun', .25); if (d.k === 'volt') { this.cc(o, 'stun', .35); o.dash = null; this.emit('strike', o.x, o.y, { small: 1 }); } } }
   boom(x, y, r, d, o, k) { this.emit('boom', x, y, { r, s: k }); for (const f of this.fs.concat(this.decoys)) if (!f.dead && !f.gone && f.own !== o) { const q = hyp(f.x - x, f.y - y); if (q < r + 10) this.hurt(f, d * (q < r * .5 ? 1 : .65), o, { a: Math.atan2(f.y - y, f.x - x), kb: r * 2.6, big: r > 60 }); } const n = Math.ceil(r / T); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const X = x + i * T, Y = y + j * T; if (hyp(i, j) * T < r + 12) this.dig(X, Y, d * 2.2); } }
   proj(p, dt) {
     p.t += dt;
@@ -152,15 +154,17 @@ export class Sim {
     if (this.dig(p.x, p.y, p.k === 'shell' || p.k === 'knife' ? 0 : p.d)) end = true;
     for (const o of this.fs.concat(this.decoys)) if (!o.dead && !o.gone && o.own !== p.o && hyp(o.x - p.x, o.y - p.y) < 22) { tg = o; end = true; break; }
     if (!end) return; p.gone = true;
-    if (p.k === 'shell') this.boom(p.x, p.y, p.big ? 62 : 44, p.d, p.o, 'shell'); else if (p.k === 'knife') { this.emit('chip', p.x, p.y, { w: 2 }); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 30 }); tg.stun = 1.1; tg.dash = null; this.emit('pin', tg.x, tg.y, {}); } } else { this.emit('ice', p.x, p.y, {}); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 40 }); tg.slow = .9; } }
+    if (p.k === 'shell') this.boom(p.x, p.y, p.big ? 62 : 44, p.d, p.o, 'shell'); else if (p.k === 'knife') { this.emit('chip', p.x, p.y, { w: 2 }); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 30 }); this.cc(tg, 'stun', .5); tg.dash = null; this.emit('pin', tg.x, tg.y, {}); } } else { this.emit('ice', p.x, p.y, {}); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 40 }); tg.slow = .9; } }
   }
+  // 動けなくする効果。切れた後しばらくは受けない（続けてハメられない）
+  cc(f, k, t) { if (f.life || this.t < (f.cci || 0)) return; f[k] = Math.max(f[k], t); f.dash = null; f.cci = this.t + t + CC_IMMUNE; this.emit('cc', f.x, f.y, { id: f.id }); }
   hurt(f, d, src, o = {}) {
     if (f.dead || f.gone || this.over || this.t < FALL) return;
     if (f.life) { f.hp -= d; f.hurtT = 0; this.emit('hit', f.x, f.y, { a: o.a || 0, big: 0, d: 0, id: f.id }); return; }
     if (!o.zone) { if (f.dash && f.dash.k === 'ram') d *= .5; else if (f.shield > 0 && Math.abs(adiff((o.a || 0) + Math.PI, f.aim)) < 1.2) { d *= .3; o.kb = 0; this.emit('guard', f.x, f.y, { a: f.aim }); } if (f.id === 0 && !this.ai) d *= this.D.hit; }
     const s = src >= 0 ? this.fs[src] : null; d = Math.min(d, f.hp); f.hp -= d; f.hurtT = 0; f.seen = Math.min(f.seen, .5);
     if (s && !o.zone) { f.last = src; f.lastT = this.t; s.dealt += d; s.b.hitT = this.t; const a = Math.min(src, f.id), b = Math.max(src, f.id), k = a * 64 + b; let p = this.pair.get(k); if (!p || this.t - p.t1 > 4.5) this.pair.set(k, p = { t0: this.t, t1: 0, d: {} }); p.t1 = this.t; p.d[src] = (p.d[src] || 0) + d; if ((f.b.tgt < 0 || this.R() < .35) && !(src && f.b.truce > this.t) && (src || this.t - f.lastT < 9)) f.b.tgt = src; }
-    if (o.kb) { f.kx += Math.cos(o.a) * o.kb; f.ky += Math.sin(o.a) * o.kb; }
+    if (o.kb) { const kb = Math.min(o.kb * KB, 150); f.kx += Math.cos(o.a) * kb; f.ky += Math.sin(o.a) * kb; const m = hyp(f.kx, f.ky); if (m > 220) { f.kx *= 220 / m; f.ky *= 220 / m; } }
     this.emit(o.zone ? 'burn' : 'hit', f.x, f.y, { a: o.a || 0, big: o.big ? 1 : 0, d: Math.round(d), id: f.id, src });
     if (f.hp <= .01) this.kill(f, s, o);
   }
