@@ -1,5 +1,5 @@
 // 試合の計算だけをする（画面や音にはさわらない）。描画と動画は frame() と events から作る
-import { CHARS, DIFF, ITEMS, ZONE, ZONE0, PLAYERS, TILE as T, GRID as N, SIZE, FALL, ORB_MAX, HEAL } from './data.js';
+import { CHARS, DIFF, ITEMS, ZONE, ZONE0, PLAYERS, SUPPLY, TILE as T, GRID as N, SIZE, FALL, ORB_MAX, HEAL } from './data.js';
 import { makeIsland, rng, G, W, tileAt, wallAt, blocked, clearSpot } from './island.js';
 const hyp = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v, adiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 export const FL = { INV: 1, BUSH: 2, ICE: 4, SLOW: 8, SHIELD: 16, DECOY: 32, MOVE: 64, STUN: 128, DASH: 256 };
@@ -11,7 +11,7 @@ const R0 = 14, DT = 1 / 60, KEEP = 24;
 export class Sim {
   constructor({ seed, diff = 1, char = 0, drop = null, unlocked = 6, ai = false }) {
     this.M = makeIsland(seed); this.R = rng(seed ^ 0x5bd1e995); this.D = DIFF[diff]; this.t = 0; this.n = 0; this.ai = ai;
-    this.ps = []; this.decoys = []; this.ev = []; this.log = []; this.ring = []; this.pend = []; this.clips = []; this.pair = new Map(); this.calm = 0; this.rest = FALL + this.D.rest; this.over = false; this.overT = 0; this.nid = 100; this.duel = null;
+    this.ps = []; this.decoys = []; this.ev = []; this.log = []; this.ring = []; this.pend = []; this.clips = []; this.pair = new Map(); this.calm = 0; this.supT = SUPPLY.first; this.rest = FALL + this.D.rest; this.over = false; this.overT = 0; this.nid = 100; this.duel = null;
     this.zones = this.makeZones();
     this.fs = []; const cnt = {};
     for (let i = 0; i < PLAYERS; i++) {
@@ -36,17 +36,24 @@ export class Sim {
   step() {
     const dt = DT, M = this.M; this.t += dt; this.n++; const z = this.z = this.zone();
     if (this.over) this.overT += dt;
-    if (this.n % 30 === 1) this.calm = clamp((this.want2(this.t) - this.alive) / 2 + .5, 0, 1);  // 減りすぎていたらCPU同士の争いを静める
+    if (this.n % 30 === 1) this.calm = clamp((this.want2(this.t) - this.alive - (this.ai ? 0 : this.me.kills * .5)) / 2 + .8, 0, 1);  // 減りすぎていたら、CPU同士の戦いは決着がつきにくくなる（戦うのはやめない。プレイヤーの撃破は半分だけ数える）
     if (this.t > FALL) for (const f of this.fs) if (!f.dead) { if (f.id || this.ai) this.think(f, dt); this.act(f, f.in, dt); }
     for (const f of this.fs) if (!f.dead) this.move(f, dt);
     for (const d of this.decoys) { d.life -= dt; d.in.mx = Math.cos(d.a); d.in.my = Math.sin(d.a); d.aim = d.a; const x = d.x, y = d.y; this.move(d, dt); if (hyp(d.x - x, d.y - y) < .8) d.a += 1.9; if (d.life <= 0 || d.hp <= 0) { d.gone = true; this.emit('puff', d.x, d.y, { c: d.C.c }); } }
     this.decoys = this.decoys.filter(d => !d.gone);
     for (const p of this.ps) this.proj(p, dt); this.ps = this.ps.filter(p => !p.gone);
     if (!this.over) for (const f of this.fs) if (!f.dead && hyp(f.x - z.x, f.y - z.y) > z.r) { f.out = (f.out || 0) + dt; if (f.out > .5) { f.out -= .5; this.hurt(f, z.d * .5, f.last >= 0 && this.t - f.lastT < 7 ? f.last : -1, { zone: true }); } } else f.out = 0;
+    if (!this.over && this.t > this.supT) this.supply();
     if (this.t > FALL) for (const o of M.items) if (o.t1 > 1e8 && o.t0 <= this.t) for (const f of this.fs) if (!f.dead && Math.abs(f.x - o.x) < 30 && Math.abs(f.y - o.y) < 30 && this.take(f, o)) break;
     if (this.n % 2 === 0) { this.ring.push(this.frame()); if (this.ring.length > KEEP * 30) this.ring.shift(); while (this.log.length && this.log[0].t < this.t - KEEP) this.log.shift(); }
     for (const c of this.pend) if (this.t >= c.t1) { c.done = true; this.cut(c); } if (this.pend.length) this.pend = this.pend.filter(c => !c.done);
     if (!this.over && !this.duel && this.alive === 2) { const a = this.fs.filter(f => !f.dead); this.duel = { t: this.t, ids: [a[0].id, a[1].id] }; this.emit('duel', a[0].x, a[0].y, { ids: this.duel.ids }); }
+  }
+  // 補給：次の安全地帯の中にアイテムが落ちてくる
+  supply() {
+    this.supT = this.t + SUPPLY.every; const z = this.z.n.r > 70 ? this.z.n : this.z, n = clamp(Math.round(this.alive * SUPPLY.per), SUPPLY.min, SUPPLY.max), r = Math.max(40, z.r * .85), W = Object.entries(SUPPLY.w), sum = W.reduce((a, b) => a + b[1], 0), at = [];
+    for (let i = 0; i < n; i++) { let p, k = 0; do { const a = this.R() * 6.28, d = Math.sqrt(this.R()) * r; p = clearSpot(this.M, z.x + Math.cos(a) * d, z.y + Math.sin(a) * d); } while (++k < 12 && at.some(q => hyp(q[0] - p[0], q[1] - p[1]) < Math.min(160, r * .5))); at.push(p); let q = this.R() * sum, kind = 'heal'; for (const [a, b] of W) { q -= b; if (q <= 0) { kind = a; break; } } if (!i) kind = 'heal'; this.M.items.push({ x: p[0], y: p[1], k: kind, ts: this.t, t0: this.t + SUPPLY.fall + i * .12, t1: 1e9, sup: 1 }); }
+    this.emit('supply', z.x, z.y, { n });
   }
   take(f, o) {
     const k = o.k, I = ITEMS[k];
@@ -56,7 +63,7 @@ export class Sim {
     o.t1 = this.t; this.emit('get', o.x, o.y, { i: k, id: f.id }); return true;
   }
   want2(t) { const P = PACE; for (let i = 1; i < P.length; i++) if (t < P[i][0]) { const a = P[i - 1], b = P[i]; return a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); } return 0; }
-  spd(f) { const g = tileAt(this.M, f.x, f.y); return f.C.spd * (1 + f.orb.spd * .07) * (g === G.WATER ? .58 : 1) * (f.slow > 0 ? .6 : 1) * (f.shield > 0 ? .85 : 1) * (f.inv > 0 ? 1.15 : 1); }
+  spd(f) { const g = tileAt(this.M, f.x, f.y); return f.C.spd * (1 + f.orb.spd * .07) * (g === G.WATER ? .58 : 1) * (f.slow > 0 ? .74 : 1) * (f.shield > 0 ? .85 : 1) * (f.inv > 0 ? 1.15 : 1); }
   free(x, y, r = R0) { const M = this.M; for (let j = -1; j < 2; j += 2) for (let i = -1; i < 2; i += 2) { const X = x + i * r * .85, Y = y + j * r * .85; if (wallAt(M, X, Y) || !tileAt(M, X, Y)) return false; } return true; }
   move(f, dt) {
     for (const k of ['inv', 'ice', 'stun', 'slow', 'shield', 'cd', 'acd']) if (f[k] > 0) f[k] = Math.max(0, f[k] - dt);
@@ -112,7 +119,7 @@ export class Sim {
     else if (C.id === 'TITAN') f.dash = { k: 'ram', a, v: 500, t: .5, d: 23 * p, h: new Set() };
     else if (C.id === 'PHANTOM') { let r = 0; for (let q = 20; q <= 190; q += 10) if (this.free(f.x + Math.cos(a) * q, f.y + Math.sin(a) * q)) r = q; const x = f.x, y = f.y; f.x += Math.cos(a) * r; f.y += Math.sin(a) * r; f.inv = 2.6; f.seen = 9; this.emit('blink', x, y, { x2: f.x, y2: f.y, c: C.c }); }
     else if (C.id === 'CANNON') { const o = this.autoAim(f, 440), man = i.abiA != null, d = man ? i.abiR || 260 : o ? clamp(hyp(o.x - f.x, o.y - f.y), 80, 430) : 240, cx = f.x + Math.cos(a) * d, cy = f.y + Math.sin(a) * d; for (let k = 0; k < 3; k++) { const b = this.R() * 6.28; this.lob(f, 'mortar', cx + (k ? Math.cos(b) * 62 : 0), cy + (k ? Math.sin(b) * 62 : 0), .72 + k * .2, { r: 78, d: 21 * p }); } }
-    else if (C.id === 'FROST') { this.emit('nova', f.x, f.y, { r: 135 }); for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (d < 140 && !blocked(this.M, f.x, f.y, o.x, o.y)) { this.hurt(o, 15 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 40 }); o.ice = 1.35; o.dash = null; } } }
+    else if (C.id === 'FROST') { this.emit('nova', f.x, f.y, { r: 135 }); for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (d < 140 && !blocked(this.M, f.x, f.y, o.x, o.y)) { this.hurt(o, 15 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 40 }); o.ice = 1; o.dash = null; } } }
     else if (C.id === 'VOLT') { const l = this.foes(f).filter(o => hyp(o.x - f.x, o.y - f.y) < 255 && this.sees(f, o)).sort((q, w) => hyp(q.x - f.x, q.y - f.y) - hyp(w.x - f.x, w.y - f.y)).slice(0, 3); for (const o of l) { this.emit('strike', o.x, o.y, {}); this.hurt(o, 24 * p, f.id, { a: Math.atan2(o.y - f.y, o.x - f.x), kb: 60, big: true }); o.stun = .45; } if (!l.length) this.emit('strike', f.x + Math.cos(a) * 110, f.y + Math.sin(a) * 110, {}); }
   }
   special(f, i) {
@@ -130,12 +137,12 @@ export class Sim {
     if (this.dig(p.x, p.y, p.k === 'shell' ? 0 : p.d)) end = true;
     for (const o of this.fs.concat(this.decoys)) if (!o.dead && !o.gone && o.own !== p.o && hyp(o.x - p.x, o.y - p.y) < 22) { tg = o; end = true; break; }
     if (!end) return; p.gone = true;
-    if (p.k === 'shell') this.boom(p.x, p.y, 44, p.d, p.o, 'shell'); else { this.emit('ice', p.x, p.y, {}); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 40 }); tg.slow = 1.1; } }
+    if (p.k === 'shell') this.boom(p.x, p.y, 44, p.d, p.o, 'shell'); else { this.emit('ice', p.x, p.y, {}); if (tg) { this.hurt(tg, p.d, p.o, { a: p.a, kb: 40 }); tg.slow = .9; } }
   }
   hurt(f, d, src, o = {}) {
     if (f.dead || f.gone || this.over || this.t < FALL) return;
     if (f.life) { f.hp -= d; f.hurtT = 0; this.emit('hit', f.x, f.y, { a: o.a || 0, big: 0, d: 0, id: f.id }); return; }
-    if (!o.zone) { if (f.dash && f.dash.k === 'ram') d *= .5; else if (f.shield > 0 && Math.abs(adiff((o.a || 0) + Math.PI, f.aim)) < 1.2) { d *= .3; o.kb = 0; this.emit('guard', f.x, f.y, { a: f.aim }); } if (f.id === 0 && !this.ai) d *= this.D.hit; else if (src > 0) d *= 1 - this.calm * .85; }
+    if (!o.zone) { if (f.dash && f.dash.k === 'ram') d *= .5; else if (f.shield > 0 && Math.abs(adiff((o.a || 0) + Math.PI, f.aim)) < 1.2) { d *= .3; o.kb = 0; this.emit('guard', f.x, f.y, { a: f.aim }); } if (f.id === 0 && !this.ai) d *= this.D.hit; else if (src > 0 || this.ai) d *= .8 * (1 - this.calm * .96); }
     const s = src >= 0 ? this.fs[src] : null; d = Math.min(d, f.hp); f.hp -= d; f.hurtT = 0; f.seen = Math.min(f.seen, .5);
     if (s && !o.zone) { f.last = src; f.lastT = this.t; s.dealt += d; s.b.hitT = this.t; const a = Math.min(src, f.id), b = Math.max(src, f.id), k = a * 64 + b; let p = this.pair.get(k); if (!p || this.t - p.t1 > 4.5) this.pair.set(k, p = { t0: this.t, t1: 0, d: {} }); p.t1 = this.t; p.d[src] = (p.d[src] || 0) + d; if ((f.b.tgt < 0 || this.R() < .35) && !(src && f.b.truce > this.t) && (src || this.t - f.lastT < 9)) f.b.tgt = src; }
     if (o.kb) { f.kx += Math.cos(o.a) * o.kb; f.ky += Math.sin(o.a) * o.kb; }
@@ -182,9 +189,9 @@ export class Sim {
     const b = f.b, i = f.in, z = this.z, D = this.D, C = f.C; b.pt -= dt; b.next -= dt; b.st2 = (b.st2 || 0) - dt;
     if (this.over) { i.mx = i.my = 0; i.atk = false; i.aim = null; return; }
     if (b.next <= 0) {
-      if ((f.id || this.ai) && this.calm > .8 && this.alive > 2 && !(b.truce > this.t) && this.R() < .3) { b.truce = this.t + 3 + this.R() * 3; b.w = null; }
+      if ((f.id || this.ai) && f.hp < f.mhp * .3 && this.alive > 3 && !(b.truce > this.t) && this.R() < .25) { b.truce = this.t + 3 + this.R() * 3; b.w = null; }
       b.next = .16 + this.R() * .16 + D.react * .4; let best = null, bs = 1e9; const gang = this.alive <= D.gang + 1 ? 0 : this.fs.reduce((n, q) => n + (q.id && q !== f && !q.dead && q.b.tgt === 0 ? 1 : 0), 0);  // 同時にプレイヤーを狙う人数を制限
-      for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (f.b.truce > this.t && (o.own || d > 90)) continue; if (!o.own && f.id && b.tgt !== o.id && (gang >= D.gang || d > 110 && this.t < this.rest)) continue; if (d > (this.calm > 0 ? 400 - this.calm * 230 : 420) || !this.sees(f, o)) continue; const s = d + (o.hp / o.mhp) * 90 - (o.id === b.tgt ? 80 : 0); if (s < bs) { bs = s; best = o; } }
+      for (const o of this.foes(f)) { const d = hyp(o.x - f.x, o.y - f.y); if (f.b.truce > this.t && (o.own || d > 90)) continue; if (!o.own && f.id && b.tgt !== o.id && (gang >= D.gang || d > 110 && this.t < this.rest)) continue; if (d > 440 || !this.sees(f, o)) continue; const s = d + (o.hp / o.mhp) * 90 - (o.id === b.tgt ? 80 : 0); if (s < bs) { bs = s; best = o; } }
       if (best && b.tgt !== best.id) { b.rt = D.react; b.ch = this.t; } if (best && f.id && this.alive > 3 && this.t - Math.max(b.ch || 0, f.lastT, b.hitT || 0) > 4.5) { best = null; b.truce = this.t + 5; b.w = null; }  // 追いつけない相手はあきらめる
       b.tgt = best ? best.id : -1; b.aimE = (this.R() - .5) * 2 * D.err; if (this.R() < .25) b.st = -b.st;
       b.wantAbi = this.R() < D.abi; b.stuck = hyp(f.x - (b.lx || 0), f.y - (b.ly || 0)) < 3 ? (b.stuck || 0) + 1 : 0; b.lx = f.x; b.ly = f.y;
@@ -211,7 +218,7 @@ export class Sim {
     }
     if (b.stuck > 4) { i.aim = Math.atan2(i.my, i.mx); i.atk = true; }
   }
-  useful(f, o) { return o.k === 'heal' ? f.hp < f.mhp * .85 : ITEMS[o.k].sp ? !f.sp : f.orb[o.k] < ORB_MAX; }
+  useful(f, o) { return o.k === 'heal' ? f.hp < f.mhp * .65 : ITEMS[o.k].sp ? !f.sp : f.orb[o.k] < 2; }
   near(f, r, t) { let b = null, bd = r; for (const o of this.M.items) if (o.t1 > 1e8 && o.t0 <= this.t) { const d = Math.abs(o.x - f.x) + Math.abs(o.y - f.y); if (d < bd && t(o)) { bd = d; b = o; } } return b; }
   away(f, o) { const z = this.z, a = Math.atan2(f.y - o.y, f.x - o.x); let b = [f.x, f.y], bs = -1e9; for (let k = -2; k <= 2; k++) { const A = a + k * .55, x = f.x + Math.cos(A) * 190, y = f.y + Math.sin(A) * 190, s = (this.free(x, y) ? 100 : 0) - Math.abs(k) * 12 - Math.max(0, hyp(x - z.x, y - z.y) - z.r + 60) * 2; if (s > bs) { bs = s; b = [x, y]; } } return b; }
 }

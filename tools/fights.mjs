@@ -1,0 +1,5 @@
+// CPU同士がどれくらい戦っているか、安全地帯の中にアイテムがどれくらいあるかを1分ごとに見る: node tools/fights.mjs [試合数] [難しさ0-2]
+import { Sim } from '../js/sim.js'; import { bot } from './bot.mjs';
+const n = +process.argv[2] || 20, B = Array.from({ length: 5 }, () => ({ k: 0, al: 0, tg: 0, hit: 0, it: 0, sec: 0 }));
+for (let s = 0; s < n; s++) { const m = new Sim({ seed: 70 + s * 53, diff: +(process.argv[3] ?? 1) }); while (!m.over) { if (!m.me.dead) bot(m); m.step(); const b = B[Math.min(4, Math.floor(m.t / 60))]; for (const e of m.ev) if (e.k === 'hit' && e.src > 0 && e.id > 0) b.hit++; m.ev.length = 0; if (m.n % 60) continue; b.sec++; const z = m.zone(); for (const f of m.fs) if (!f.dead && f.id) { b.al++; if (m.t - Math.max(f.lastT, f.b.hitT || -99) < 3) b.tg++; } b.it += m.M.items.filter(i => i.t1 > 1e8 && i.t0 <= m.t && Math.hypot(i.x - z.x, i.y - z.y) < z.r).length; } }
+B.forEach((b, i) => b.sec && console.log(`${i}〜${i + 1}分  戦闘中のCPU ${(b.tg / b.al * 100).toFixed(0)}%  CPU1人が1分に当てる数 ${(b.hit / b.al * 60).toFixed(1)}  残り1人あたりのアイテム ${(b.it / b.al).toFixed(1)}  地帯内のアイテム ${(b.it / b.sec).toFixed(1)}`));
