@@ -1,5 +1,5 @@
 // 描画。試合中も名場面の動画も、同じ frame から同じ関数で描く
-import { CHARS, ITEMS, TILE as T, GRID as N, SIZE, FALL } from './data.js';
+import { ZONE0, CHARS, ITEMS, TILE as T, GRID as N, SIZE, FALL } from './data.js';
 import { G, W, rng } from './island.js';
 import { FL, AN } from './sim.js';
 export const FONT = '"Dela","Hiragino Sans","Noto Sans JP",sans-serif', INK = '#1a1c2c';
@@ -176,7 +176,7 @@ export function draw(g, VW, VH, cam, S, F, gr, fx, o = {}) {
   }
   fx.over(g, t);
   // 安全地帯の外
-  const z = S.zone(t); if (z.r < 1640 && !o.noZone) { g.fillStyle = 'rgba(101,40,190,.34)'; g.beginPath(); g.rect(L - 20, U - 20, Rr - L + 40, B - U + 40); g.arc(z.x, z.y, Math.max(0, z.r), 0, 2 * PI, true); g.fill('evenodd'); g.strokeStyle = '#5b22b0'; g.lineWidth = 9; g.beginPath(); g.arc(z.x, z.y, Math.max(0, z.r), 0, 7); g.stroke(); g.strokeStyle = '#e6d2ff'; g.lineWidth = 3; g.stroke(); }
+  const z = S.zone(t); if (z.r < ZONE0 - 10 && !o.noZone) { g.fillStyle = 'rgba(101,40,190,.34)'; g.beginPath(); g.rect(L - 20, U - 20, Rr - L + 40, B - U + 40); g.arc(z.x, z.y, Math.max(0, z.r), 0, 2 * PI, true); g.fill('evenodd'); g.strokeStyle = '#5b22b0'; g.lineWidth = 9; g.beginPath(); g.arc(z.x, z.y, Math.max(0, z.r), 0, 7); g.stroke(); g.strokeStyle = '#e6d2ff'; g.lineWidth = 3; g.stroke(); }
   if (o.bars !== false && t > FALL) for (const [, k, e] of D) if (k === 1 && !(e.fl & FL.INV && e.id !== me)) { const f = S.fs[e.own], y = e.y - 70 * (f.C.id === 'TITAN' ? 1.12 : 1), w = 42; g.fillStyle = INK; g.fillRect(e.x - w / 2 - 2, y - 2, w + 4, 10); g.fillStyle = e.own === me ? '#4fd66b' : '#ff4b4b'; g.fillRect(e.x - w / 2, y, w * clamp(e.hp, 0, 1), 6); g.font = `11px ${FONT}`; g.textAlign = 'center'; g.lineWidth = 3.5; g.lineJoin = 'round'; g.strokeStyle = INK; const s2 = e.own === me ? 'あなた' : f.C.id; g.strokeText(s2, e.x, y - 5); g.fillStyle = '#fff'; g.fillText(s2, e.x, y - 5); }
   fx.text(g); g.setTransform(1, 0, 0, 1, 0, 0);
 }

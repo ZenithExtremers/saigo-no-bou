@@ -1,5 +1,5 @@
 // 試合の計算だけをする（画面や音にはさわらない）。描画と動画は frame() と events から作る
-import { CHARS, DIFF, ITEMS, ZONE, ZONE0, PLAYERS, SUPPLY, TILE as T, GRID as N, SIZE, FALL, ORB_MAX, HEAL } from './data.js';
+import { K, CHARS, DIFF, ITEMS, ZONE, ZONE0, PLAYERS, SUPPLY, TILE as T, GRID as N, SIZE, FALL, ORB_MAX, HEAL } from './data.js';
 import { makeIsland, rng, G, W, tileAt, wallAt, blocked, clearSpot } from './island.js';
 const hyp = Math.hypot, clamp = (v, a, b) => v < a ? a : v > b ? b : v, adiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 export const FL = { INV: 1, BUSH: 2, ICE: 4, SLOW: 8, SHIELD: 16, DECOY: 32, MOVE: 64, STUN: 128, DASH: 256 };
@@ -18,7 +18,7 @@ export class Sim {
     this.fs = []; const cnt = {};
     for (let i = 0; i < PLAYERS; i++) {
       const ci = i === 0 ? char : (i - 1) % unlocked, C = CHARS[ci]; cnt[ci] = (cnt[ci] || 0) + 1;
-      let p; if (i === 0 && drop) p = drop; else { const s = this.M.spots, b = this.R() < .55 && s.length ? s[Math.floor(this.R() * s.length)] : null, a = this.R() * 6.28, r = Math.sqrt(this.R()) * 1050; p = b ? [b.x + (this.R() - .5) * 260, b.y + (this.R() - .5) * 260] : [SIZE / 2 + Math.cos(a) * r, SIZE / 2 + Math.sin(a) * r]; }
+      let p; if (i === 0 && drop) p = drop; else { const s = this.M.spots, b = this.R() < .55 && s.length ? s[Math.floor(this.R() * s.length)] : null, a = this.R() * 6.28, r = Math.sqrt(this.R()) * 1050 * K; p = b ? [b.x + (this.R() - .5) * 260, b.y + (this.R() - .5) * 260] : [SIZE / 2 + Math.cos(a) * r, SIZE / 2 + Math.sin(a) * r]; }
       p = clearSpot(this.M, p[0], p[1]);
       if (i) for (let k = 0; k < 14 && this.fs.some(o => hyp(o.x - p[0], o.y - p[1]) < 210); k++) { const a = this.R() * 6.28; p = clearSpot(this.M, p[0] + Math.cos(a) * 170, p[1] + Math.sin(a) * 170); }
       this.fs.push({ id: i, own: i, ci, C, num: cnt[ci], x: p[0], y: p[1], kx: 0, ky: 0, aim: this.R() * 6.28, hp: C.hp, mhp: C.hp, cd: 0, acd: 2, acd2: 3, an: 0, at: 9, inv: 0, ice: 0, stun: 0, slow: 0, shield: 0, dash: null, hit: null, orb: { atk: 0, spd: 0, cdr: 0 }, sp: null, kills: 0, dead: false, place: 0, wp: 0, mv: false, hurtT: 9, seen: 9, last: -1, lastT: -99, killT: [], dealt: 0, in: { mx: 0, my: 0 },
@@ -26,7 +26,7 @@ export class Sim {
     }
     this.me = this.fs[0]; this.alive = PLAYERS;
   }
-  makeZones() { const z = [{ x: SIZE / 2, y: SIZE / 2, r: ZONE0 }]; for (const [, , r] of ZONE) { const p = z[z.length - 1]; let x = p.x, y = p.y; for (let k = 0; k < 60; k++) { const a = this.R() * 6.28, d = this.R() * Math.max(0, Math.min(p.r, 1300) - r) * .85, X = p.x + Math.cos(a) * d, Y = p.y + Math.sin(a) * d; if (tileAt(this.M, X, Y) >= G.SAND && !wallAt(this.M, X, Y) && hyp(X - SIZE / 2, Y - SIZE / 2) < 1150) { x = X; y = Y; break; } } z.push({ x, y, r }); } return z; }
+  makeZones() { const z = [{ x: SIZE / 2, y: SIZE / 2, r: ZONE0 }]; for (const [, , r] of ZONE) { const p = z[z.length - 1]; let x = p.x, y = p.y; for (let k = 0; k < 60; k++) { const a = this.R() * 6.28, d = this.R() * Math.max(0, Math.min(p.r, 1300 * K) - r) * .85, X = p.x + Math.cos(a) * d, Y = p.y + Math.sin(a) * d; if (tileAt(this.M, X, Y) >= G.SAND && !wallAt(this.M, X, Y) && hyp(X - SIZE / 2, Y - SIZE / 2) < 1150 * K) { x = X; y = Y; break; } } z.push({ x, y, r }); } return z; }
   zone(t = this.t) {
     let s = FALL; const Z = this.zones;
     for (let i = 0; i < ZONE.length; i++) { const [w, k, , d] = ZONE[i], a = Z[i], b = Z[i + 1]; if (t < s + w) return { ...a, n: b, d, i, mov: false, left: s + w - t }; s += w; if (t < s + k) { const q = (t - s) / k; return { x: a.x + (b.x - a.x) * q, y: a.y + (b.y - a.y) * q, r: a.r + (b.r - a.r) * q, n: b, d, i, mov: true, left: s + k - t }; } s += k; }
@@ -141,7 +141,7 @@ export class Sim {
     const k = f.sp, a = f.aim; f.sp = null; f.an = AN.THROW; f.at = 0; f.seen = 0;
     if (k === 'bomb') { const o = this.autoAim(f, 310), d = i.spA != null ? i.spR || 220 : o ? hyp(o.x - f.x, o.y - f.y) : 190; this.lob(f, 'bomb', f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, .85, { r: 112, d: 46 * this.pow(f) }); this.emit('throw', f.x, f.y, {}); }
     else if (k === 'clone') { for (let s = -1; s < 2; s += 2) { const A = a + s * .9; this.decoys.push({ ...f, id: this.nid++, own: f.id, hp: 22, mhp: 22, dead: false, orb: { ...f.orb }, in: { mx: 0, my: 0 }, dash: null, hit: null, a: A, life: 6, kx: 0, ky: 0, hpv: f.hp / f.mhp }); } this.emit('clone', f.x, f.y, { c: f.C.c }); }
-    else { const z = this.z.n.r > 60 ? this.z.n : this.z; let b = null, bs = -1; for (let q = 0; q < 16; q++) { const A = this.R() * 6.28, r = Math.sqrt(this.R()) * Math.min(z.r * .8, 900), p = clearSpot(this.M, z.x + Math.cos(A) * r, z.y + Math.sin(A) * r), s = Math.min(700, ...this.foes(f).map(o => hyp(o.x - p[0], o.y - p[1]))); if (s > bs) { bs = s; b = p; } } this.emit('blink', f.x, f.y, { x2: b[0], y2: b[1], c: '#0fa3c7' }); [f.x, f.y] = b; f.b.path = null; f.b.tgt = -1; }
+    else { const z = this.z.n.r > 60 ? this.z.n : this.z; let b = null, bs = -1; for (let q = 0; q < 16; q++) { const A = this.R() * 6.28, r = Math.sqrt(this.R()) * Math.min(z.r * .8, 900 * K), p = clearSpot(this.M, z.x + Math.cos(A) * r, z.y + Math.sin(A) * r), s = Math.min(700, ...this.foes(f).map(o => hyp(o.x - p[0], o.y - p[1]))); if (s > bs) { bs = s; b = p; } } this.emit('blink', f.x, f.y, { x2: b[0], y2: b[1], c: '#0fa3c7' }); [f.x, f.y] = b; f.b.path = null; f.b.tgt = -1; }
   }
   dashHit(f, d) { for (const o of this.foes(f)) if (!d.h.has(o.id) && hyp(o.x - f.x, o.y - f.y) < (d.k === 'ram' ? 40 : 36)) { d.h.add(o.id); this.hurt(o, d.d, f.id, { a: d.a, kb: d.k === 'ram' ? 560 : 150, big: true }); if (d.k === 'ram') o.stun = .4; if (d.k === 'volt') { o.stun = .7; o.dash = null; this.emit('strike', o.x, o.y, { small: 1 }); } } }
   boom(x, y, r, d, o, k) { this.emit('boom', x, y, { r, s: k }); for (const f of this.fs.concat(this.decoys)) if (!f.dead && !f.gone && f.own !== o) { const q = hyp(f.x - x, f.y - y); if (q < r + 10) this.hurt(f, d * (q < r * .5 ? 1 : .65), o, { a: Math.atan2(f.y - y, f.x - x), kb: r * 2.6, big: r > 60 }); } const n = Math.ceil(r / T); for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) { const X = x + i * T, Y = y + j * T; if (hyp(i, j) * T < r + 12) this.dig(X, Y, d * 2.2); } }

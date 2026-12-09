@@ -1,6 +1,8 @@
 // 数値はここにまとめる。公開のたびに VERSION と sw.js の VER を上げる
-export const VERSION = '1.2.0';
-export const PLAYERS = 24, TILE = 40, GRID = 80, SIZE = TILE * GRID, FALL = 2.6;
+export const VERSION = '1.3.0';
+// K：島の広さの倍率（1.0 で初版の広さ）
+export const K = 1.4;
+export const PLAYERS = 24, TILE = 40, GRID = Math.round(80 * K / 2) * 2, SIZE = TILE * GRID, FALL = 2.6;
 
 // rng=攻撃が届く距離  cd=攻撃の間隔  acd=能力の待ち時間（秒）
 export const CHARS = [
@@ -14,7 +16,7 @@ export const CHARS = [
 
 export const DIFF = [
   { id: 'easy', name: 'やさしい', desc: '敵の反応が遅く、ダメージも小さい', react: .55, err: .34, hit: .62, gang: 1, rest: 6, abi: .35, pt: 1 },
-  { id: 'normal', name: 'ふつう', desc: '油断すると負ける', react: .3, err: .17, hit: .9, gang: 2, rest: 4, abi: .65, pt: 1.5 },
+  { id: 'normal', name: 'ふつう', desc: '油断すると負ける', react: .3, err: .17, hit: 1, gang: 2, rest: 4, abi: .65, pt: 1.5 },
   { id: 'hard', name: 'むずかしい', desc: '反応が速く、能力も使いこなす', react: .14, err: .07, hit: 1.2, gang: 3, rest: 1, abi: 1, pt: 2.5 },
 ];
 
@@ -27,8 +29,8 @@ export const SUPPLY = { first: 50, every: 15, per: .7, min: 5, max: 10, fall: 1,
 export const ORB_MAX = 3, HEAL = 70;
 
 // 安全地帯：待つ秒数、縮む秒数、縮んだ後の半径、外にいるときの毎秒ダメージ
-export const ZONE0 = 1650;
-export const ZONE = [[40, 35, 950, 2], [32, 30, 560, 3], [28, 26, 300, 5], [22, 22, 130, 8], [14, 20, 0, 13]];
+export const ZONE0 = Math.round(1650 * K);
+export const ZONE = [[40, 35, 950, 2], [32, 30, 560, 3], [28, 26, 300, 5], [22, 22, 130, 8], [14, 20, 0, 13]].map(([a, b, r, d]) => [a, b, Math.round(r * K), d]);
 
 export const place2pt = p => p === 1 ? 100 : p === 2 ? 60 : p === 3 ? 45 : p <= 6 ? 30 : p <= 12 ? 15 : 5;
 export const KILL_PT = 10;
