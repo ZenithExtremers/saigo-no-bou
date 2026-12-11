@@ -1,5 +1,5 @@
 // 数値はここにまとめる。公開のたびに VERSION と sw.js の VER を上げる
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 // K：島の広さの倍率（1.0 で初版の広さ）
 export const K = 1.4;
 export const PLAYERS = 24, TILE = 40, GRID = Math.round(80 * K / 2) * 2, SIZE = TILE * GRID, FALL = 2.6;
